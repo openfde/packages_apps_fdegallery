@@ -50,6 +50,7 @@ import com.fde.gallery3d.ui.utils.FileUtils;
 import com.fde.gallery3d.ui.utils.SPUtils;
 import com.fde.gallery3d.ui.view.CustomScrollBarView;
 import com.fde.gallery3d.ui.view.RecyclerScrollBinder;
+import com.fde.gallery3d.ui.view.RecyclerViewDragSelectHelper;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -90,6 +91,11 @@ public class TimeLineListPersenter implements ViewEvent, View.OnClickListener {
 
     /** Shift 范围选择的锚点 */
     private int anchorPos = -1;
+
+    // 拖动多选
+    private RecyclerViewDragSelectHelper dragSelectHelper;
+    private int dragAnchorPos = -1;
+    private boolean dragSelect = true;
 
     BaseFragment baseFragment;
 
@@ -145,6 +151,30 @@ public class TimeLineListPersenter implements ViewEvent, View.OnClickListener {
         recyclerView.setNestedScrollingEnabled(false);
         recyclerView.setAdapter(timeLineListAdapter);
         RecyclerScrollBinder.bind(recyclerView, bar);
+
+        // 拖动多选：按住条目不松手划过多个缩略图，连续选中 / 取消选中，并弹出底部操作栏
+        dragSelectHelper = new RecyclerViewDragSelectHelper(
+                recyclerView, new RecyclerViewDragSelectHelper.Callback() {
+                    @Override
+                    public void onDragStart(int anchorPosition) {
+                        onDragSelectStart(anchorPosition);
+                    }
+
+                    @Override
+                    public void onDragTo(int position) {
+                        onDragSelectTo(position);
+                    }
+
+                    @Override
+                    public void onDragEnd() {
+                        onDragSelectEnd();
+                    }
+
+                    @Override
+                    public void onDragCancel() {
+                        onDragSelectEnd();
+                    }
+                });
 
         listenWindowResize();
 
@@ -348,6 +378,66 @@ public class TimeLineListPersenter implements ViewEvent, View.OnClickListener {
 
     private void updateBottomBarBySelection() {
         updateBottomBarBySelection(false);
+    }
+
+    // ---------------------------------------------------------------------
+    // 拖动多选
+    // ---------------------------------------------------------------------
+
+    /**
+     * 拖动多选：进入拖动模式，起点未被选中则本次划过的条目全部选中；
+     * 起点已被选中则本次划过的条目全部取消选中（仿 MIUI 相册）。
+     * 只有媒体条目（Multimedia）参与选择，日期标题（MultGroup）自动跳过。
+     */
+    private void onDragSelectStart(int position) {
+        if (items == null || position < 0 || position >= items.size()
+                || !(items.get(position) instanceof Multimedia)) {
+            return;
+        }
+        dragAnchorPos = position;
+        dragSelect = !((Multimedia) items.get(position)).isSelected();
+        applyDragRange(position, position, dragSelect);
+        updateBottomBarBySelection();
+    }
+
+    private void onDragSelectTo(int position) {
+        if (dragAnchorPos < 0 || items == null || position < 0 || position >= items.size()) {
+            return;
+        }
+        applyDragRange(Math.min(dragAnchorPos, position),
+                Math.max(dragAnchorPos, position), dragSelect);
+    }
+
+    private void onDragSelectEnd() {
+        dragAnchorPos = -1;
+        updateBottomBarBySelection();
+    }
+
+    private void applyDragRange(int start, int end, boolean select) {
+        boolean changed = false;
+        for (int i = start; i <= end; i++) {
+            if (i < 0 || i >= items.size() || !(items.get(i) instanceof Multimedia)) {
+                continue;
+            }
+            Multimedia picture = (Multimedia) items.get(i);
+            if (picture.isSelected() != select) {
+                picture.setSelected(select);
+                changed = true;
+            }
+        }
+        if (changed && timeLineListAdapter != null) {
+            timeLineListAdapter.notifyItemRangeChanged(start, end - start + 1);
+        }
+    }
+
+    /**
+     * 列表 Fragment 的 View 销毁时释放，避免残留拖动监听
+     */
+    public void release() {
+        if (dragSelectHelper != null) {
+            dragSelectHelper.detach();
+            dragSelectHelper = null;
+        }
     }
 
     /**

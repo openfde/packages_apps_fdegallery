@@ -49,6 +49,7 @@ import com.fde.gallery3d.ui.utils.LogTools;
 import com.fde.gallery3d.ui.utils.SPUtils;
 import com.fde.gallery3d.ui.view.CustomScrollBarView;
 import com.fde.gallery3d.ui.view.RecyclerScrollBinder;
+import com.fde.gallery3d.ui.view.RecyclerViewDragSelectHelper;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -76,6 +77,13 @@ public class PictureListPersenter implements ViewEvent, View.OnClickListener {
 
     /** Shift 范围选择的锚点（最后一次普通单击 / Ctrl 单击的位置，越界时取当前选中项） */
     private int anchorPos = -1;
+
+    // 拖动多选
+    private RecyclerViewDragSelectHelper dragSelectHelper;
+    /** 拖动选择的起始锚点位置（固定为起点的下标） */
+    private int dragAnchorPos = -1;
+    /** 本次拖动要设置的选中态：起点未选中 -> 划过即选中(true)；起点已选中 -> 划过即取消选中(false) */
+    private boolean dragSelect = true;
 
     int numberOfColumns = 3;
 
@@ -134,6 +142,30 @@ public class PictureListPersenter implements ViewEvent, View.OnClickListener {
 
         RecyclerScrollBinder.bind(recyclerView, bar);
 
+        // 拖动多选：按住条目不松手划过多个缩略图，连续选中 / 取消选中，并弹出底部操作栏
+        dragSelectHelper = new RecyclerViewDragSelectHelper(
+                recyclerView, new RecyclerViewDragSelectHelper.Callback() {
+                    @Override
+                    public void onDragStart(int anchorPosition) {
+                        onDragSelectStart(anchorPosition);
+                    }
+
+                    @Override
+                    public void onDragTo(int position) {
+                        onDragSelectTo(position);
+                    }
+
+                    @Override
+                    public void onDragEnd() {
+                        onDragSelectEnd();
+                    }
+
+                    @Override
+                    public void onDragCancel() {
+                        onDragSelectEnd();
+                    }
+                });
+
         // 必须在 adapter 创建之后再监听/计算，否则 onWindowWidthChanged 会因
         // pictureListAdapter == null 直接返回，首帧仍然停留在 3 列。
         listenWindowResize();
@@ -181,6 +213,10 @@ public class PictureListPersenter implements ViewEvent, View.OnClickListener {
      * 列表 Fragment 的 View 销毁时释放监听，避免多次创建后残留监听导致重复刷新
      */
     public void release() {
+        if (dragSelectHelper != null) {
+            dragSelectHelper.detach();
+            dragSelectHelper = null;
+        }
         if (windowLayoutListener != null && baseFragment.getActivity() != null) {
             try {
                 baseFragment.getActivity().getWindow().getDecorView()
@@ -383,6 +419,48 @@ public class PictureListPersenter implements ViewEvent, View.OnClickListener {
 
     private void updateBottomBarBySelection() {
         updateBottomBarBySelection(false);
+    }
+
+    /**
+     * 拖动多选：进入拖动模式，起点未被选中则本次划过的条目全部选中；
+     * 起点已被选中则本次划过的条目全部取消选中（仿 MIUI 相册）。
+     */
+    private void onDragSelectStart(int position) {
+        if (list == null || position < 0 || position >= list.size()) {
+            return;
+        }
+        dragAnchorPos = position;
+        dragSelect = !list.get(position).isSelected();
+        applyDragRange(position, position, dragSelect);
+        updateBottomBarBySelection();
+    }
+
+    private void onDragSelectTo(int position) {
+        if (dragAnchorPos < 0 || list == null || position < 0 || position >= list.size()) {
+            return;
+        }
+        applyDragRange(Math.min(dragAnchorPos, position),
+                Math.max(dragAnchorPos, position), dragSelect);
+    }
+
+    private void onDragSelectEnd() {
+        dragAnchorPos = -1;
+        updateBottomBarBySelection();
+    }
+
+    private void applyDragRange(int start, int end, boolean select) {
+        boolean changed = false;
+        for (int i = start; i <= end; i++) {
+            Multimedia picture = list.get(i);
+            if (picture.isSelected() != select) {
+                picture.setSelected(select);
+                list.set(i, picture);
+                changed = true;
+            }
+        }
+        if (changed && pictureListAdapter != null) {
+            pictureListAdapter.notifyItemRangeChanged(start, end - start + 1);
+        }
     }
 
     /**

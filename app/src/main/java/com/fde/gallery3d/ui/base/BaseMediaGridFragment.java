@@ -34,6 +34,7 @@ import com.fde.gallery3d.ui.trash.TrashManager;
 import com.fde.gallery3d.ui.utils.DeviceUtils;
 import com.fde.gallery3d.ui.view.CustomScrollBarView;
 import com.fde.gallery3d.ui.view.RecyclerScrollBinder;
+import com.fde.gallery3d.ui.view.RecyclerViewDragSelectHelper;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -100,6 +101,11 @@ public abstract class BaseMediaGridFragment extends Fragment
     /** Shift 范围选择的锚点（最后一次普通 / Ctrl 单击的位置，越界时取当前选中项）。 */
     private int anchorPos = -1;
 
+    // 拖动多选
+    private RecyclerViewDragSelectHelper dragSelectHelper;
+    private int dragAnchorPos = -1;
+    private boolean dragSelect = true;
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -121,6 +127,32 @@ public abstract class BaseMediaGridFragment extends Fragment
         recyclerView.setItemAnimator(null);
         recyclerView.setAdapter(adapter);
         RecyclerScrollBinder.bind(recyclerView, scrollBar);
+
+        // 拖动多选：按住条目不松手划过多个缩略图连续选中（仅在选择模式页面，如智能图册 / 收藏 / 回收站）
+        if (selectionEnabled) {
+            dragSelectHelper = new RecyclerViewDragSelectHelper(
+                    recyclerView, new RecyclerViewDragSelectHelper.Callback() {
+                        @Override
+                        public void onDragStart(int anchorPosition) {
+                            onDragSelectStart(anchorPosition);
+                        }
+
+                        @Override
+                        public void onDragTo(int position) {
+                            onDragSelectTo(position);
+                        }
+
+                        @Override
+                        public void onDragEnd() {
+                            onDragSelectEnd();
+                        }
+
+                        @Override
+                        public void onDragCancel() {
+                            onDragSelectEnd();
+                        }
+                    });
+        }
 
         btnHeaderAction.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -254,6 +286,10 @@ public abstract class BaseMediaGridFragment extends Fragment
 
     @Override
     public void onDestroyView() {
+        if (dragSelectHelper != null) {
+            dragSelectHelper.detach();
+            dragSelectHelper = null;
+        }
         if (layoutChangeListener != null && getActivity() != null) {
             getActivity().getWindow().getDecorView()
                     .removeOnLayoutChangeListener(layoutChangeListener);
@@ -487,6 +523,51 @@ public abstract class BaseMediaGridFragment extends Fragment
             anchorPos = position;
         }
         updateBottomBarBySelection();
+    }
+
+    /**
+     * 拖动多选：进入拖动模式，起点未被选中则本次划过的条目全部选中；
+     * 起点已被选中则本次划过的条目全部取消选中（仿 MIUI 相册）。
+     */
+    private void onDragSelectStart(int position) {
+        if (!selectionEnabled || mediaList == null
+                || position < 0 || position >= mediaList.size()) {
+            return;
+        }
+        dragAnchorPos = position;
+        dragSelect = !mediaList.get(position).isSelected();
+        applyDragRange(position, position, dragSelect);
+        updateBottomBarBySelection();
+    }
+
+    private void onDragSelectTo(int position) {
+        if (!selectionEnabled || dragAnchorPos < 0 || mediaList == null
+                || position < 0 || position >= mediaList.size()) {
+            return;
+        }
+        applyDragRange(Math.min(dragAnchorPos, position),
+                Math.max(dragAnchorPos, position), dragSelect);
+    }
+
+    private void onDragSelectEnd() {
+        dragAnchorPos = -1;
+        if (selectionEnabled) {
+            updateBottomBarBySelection();
+        }
+    }
+
+    private void applyDragRange(int start, int end, boolean select) {
+        boolean changed = false;
+        for (int i = start; i <= end; i++) {
+            Multimedia media = mediaList.get(i);
+            if (media.isSelected() != select) {
+                media.setSelected(select);
+                changed = true;
+            }
+        }
+        if (changed && adapter != null) {
+            adapter.notifyItemRangeChanged(start, end - start + 1);
+        }
     }
 
     protected List<Multimedia> getSelectedMedias() {

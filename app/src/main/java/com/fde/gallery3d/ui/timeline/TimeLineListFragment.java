@@ -142,6 +142,10 @@ public class TimeLineListFragment extends BaseFragment {
             }
             mediaObserver = null;
         }
+        if (timeLinePersenter != null) {
+            timeLinePersenter.release();
+            timeLinePersenter = null;
+        }
         super.onDestroyView();
     }
 
