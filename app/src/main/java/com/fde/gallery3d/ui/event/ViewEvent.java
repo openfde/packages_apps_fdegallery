@@ -1,5 +1,7 @@
 package com.fde.gallery3d.ui.event;
 
+import android.view.View;
+
 import com.fde.gallery3d.ui.bean.Multimedia;
 
 public interface ViewEvent {
@@ -10,6 +12,19 @@ public interface ViewEvent {
     void onSelectEvent(int pos ,int groupPos,boolean isSelect);
 
     void onJumpEvent(Multimedia multimedia);
+
+    /**
+     * 长按媒体条目触发系统拖拽：把选中的图片 / 视频以 Android 拖拽方式拖出窗口，
+     * 可直接拖到微信 / QQ / 桌面等目标发送（仿 DocumentsUI 的文件拖拽）。
+     * <p>
+     * 默认空实现，各列表页在对应 Presenter / Fragment 中实现。
+     *
+     * @param anchor    触发长按的条目视图（用于承载拖拽阴影）
+     * @param pos       被长按条目的位置
+     * @param groupPos  分组下标（普通列表传 0）
+     */
+    default void onDragStart(View anchor, int pos, int groupPos) {
+    }
 
     /**
      * 带键盘修饰键的单击选中：

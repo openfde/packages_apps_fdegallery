@@ -22,7 +22,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
@@ -32,7 +31,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -41,17 +39,18 @@ import com.fde.gallery3d.R;
 import com.fde.gallery3d.ui.adapter.VideoListAdapter;
 import com.fde.gallery3d.ui.base.BaseFragment;
 import com.fde.gallery3d.ui.bean.Multimedia;
-import com.fde.gallery3d.ui.common.Constant;
 import com.fde.gallery3d.ui.event.ViewEvent;
 import com.fde.gallery3d.ui.favorite.FavoriteStore;
 import com.fde.gallery3d.ui.trash.TrashManager;
 import com.fde.gallery3d.ui.utils.DeviceUtils;
 import com.fde.gallery3d.ui.utils.FileUtils;
 import com.fde.gallery3d.ui.utils.LogTools;
+import com.fde.gallery3d.ui.utils.ShareUtils;
 import com.fde.gallery3d.ui.view.CustomScrollBarView;
+import com.fde.gallery3d.ui.view.MediaDragHelper;
 import com.fde.gallery3d.ui.view.RecyclerScrollBinder;
+import com.fde.gallery3d.ui.view.RecyclerViewDragSelectHelper;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -79,6 +78,11 @@ public class VideoListPersenter implements ViewEvent, View.OnClickListener {
 
     /** Shift 范围选择的锚点（最后一次普通单击 / Ctrl 单击的位置） */
     private int anchorPos = -1;
+
+    // 拖动多选
+    private RecyclerViewDragSelectHelper dragSelectHelper;
+    private int dragAnchorPos = -1;
+    private boolean dragSelect = true;
 
     View.OnLayoutChangeListener windowLayoutListener;
 
@@ -117,6 +121,30 @@ public class VideoListPersenter implements ViewEvent, View.OnClickListener {
         recyclerView.setAdapter(videoListAdapter);
         recyclerView.setNestedScrollingEnabled(false);
         RecyclerScrollBinder.bind(recyclerView, bar);
+
+        // 拖动多选：按住条目不松手划过多个缩略图，连续选中 / 取消选中，并弹出底部操作栏
+        dragSelectHelper = new RecyclerViewDragSelectHelper(
+                recyclerView, new RecyclerViewDragSelectHelper.Callback() {
+                    @Override
+                    public void onDragStart(int anchorPosition) {
+                        onDragSelectStart(anchorPosition);
+                    }
+
+                    @Override
+                    public void onDragTo(int position) {
+                        onDragSelectTo(position);
+                    }
+
+                    @Override
+                    public void onDragEnd() {
+                        onDragSelectEnd();
+                    }
+
+                    @Override
+                    public void onDragCancel() {
+                        onDragSelectEnd();
+                    }
+                });
 
         // adapter 创建后再监听窗口尺寸，否则首次计算会因 adapter 为空而失效
         listenWindowResize();
@@ -160,6 +188,10 @@ public class VideoListPersenter implements ViewEvent, View.OnClickListener {
      * 列表 Fragment 的 View 销毁时释放监听，避免多次创建后残留监听导致重复刷新 / 内存泄漏
      */
     public void release() {
+        if (dragSelectHelper != null) {
+            dragSelectHelper.detach();
+            dragSelectHelper = null;
+        }
         if (windowLayoutListener != null && baseFragment.getActivity() != null) {
             try {
                 baseFragment.getActivity().getWindow().getDecorView()
@@ -352,8 +384,68 @@ public class VideoListPersenter implements ViewEvent, View.OnClickListener {
         }
     }
 
+    @Override
+    public void onDragStart(View anchor, int pos, int groupPos) {
+        if (list == null || pos < 0 || pos >= list.size()) {
+            return;
+        }
+        // 已选中多项时拖动全部选中项，否则只拖动当前这一项（与 DocumentsUI 的选中拖拽一致）。
+        List<Multimedia> dragItems = MediaDragHelper.resolveDragItems(list, pos);
+        if (dragItems.isEmpty()) {
+            return;
+        }
+        if (dragItems.size() > ShareUtils.MAX_SHARE_COUNT) {
+            baseFragment.showShortToast(
+                    context.getString(R.string.can_not_choose_too_more));
+            return;
+        }
+        MediaDragHelper.startDrag(anchor, context, dragItems);
+    }
+
     private void updateBottomBarBySelection() {
         updateBottomBarBySelection(false);
+    }
+
+    /**
+     * 拖动多选：进入拖动模式，起点未被选中则本次划过的条目全部选中；
+     * 起点已被选中则本次划过的条目全部取消选中（仿 MIUI 相册）。
+     */
+    private void onDragSelectStart(int position) {
+        if (list == null || position < 0 || position >= list.size()) {
+            return;
+        }
+        dragAnchorPos = position;
+        dragSelect = !list.get(position).isSelected();
+        applyDragRange(position, position, dragSelect);
+        updateBottomBarBySelection();
+    }
+
+    private void onDragSelectTo(int position) {
+        if (dragAnchorPos < 0 || list == null || position < 0 || position >= list.size()) {
+            return;
+        }
+        applyDragRange(Math.min(dragAnchorPos, position),
+                Math.max(dragAnchorPos, position), dragSelect);
+    }
+
+    private void onDragSelectEnd() {
+        dragAnchorPos = -1;
+        updateBottomBarBySelection();
+    }
+
+    private void applyDragRange(int start, int end, boolean select) {
+        boolean changed = false;
+        for (int i = start; i <= end; i++) {
+            Multimedia video = list.get(i);
+            if (video.isSelected() != select) {
+                video.setSelected(select);
+                list.set(i, video);
+                changed = true;
+            }
+        }
+        if (changed && videoListAdapter != null) {
+            videoListAdapter.notifyItemRangeChanged(start, end - start + 1);
+        }
     }
 
     /**
@@ -441,21 +533,15 @@ public class VideoListPersenter implements ViewEvent, View.OnClickListener {
 
         if (id == R.id.txtShare) {
             try {
-                ArrayList<Uri> imageUris = new ArrayList<>();
+                List<Multimedia> selectedVideos = new ArrayList<>();
 
                 for (int i = 0; i < list.size(); i++) {
                     if (list.get(i).isSelected()) {
-                        imageUris.add(
-                                FileProvider.getUriForFile(
-                                        context,
-                                        Constant.getProviderAuthority(context),
-                                        new File(list.get(i).getPath())
-                                )
-                        );
+                        selectedVideos.add(list.get(i));
                     }
                 }
 
-                int size = imageUris.size();
+                int size = selectedVideos.size();
 
                 if (size < 1) {
                     baseFragment.showShortToast(
@@ -463,25 +549,16 @@ public class VideoListPersenter implements ViewEvent, View.OnClickListener {
                     return;
                 }
 
-                if (size > 9) {
+                if (size > ShareUtils.MAX_SHARE_COUNT) {
                     baseFragment.showShortToast(
                             context.getString(R.string.can_not_choose_too_more));
                     return;
                 }
 
-                Intent intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
-                intent.addFlags(
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                intent.setType("*/*");
-                intent.putParcelableArrayListExtra(
-                        Intent.EXTRA_STREAM,
-                        imageUris);
-
-                baseFragment.getActivity().startActivity(
-                        Intent.createChooser(
-                                intent,
-                                context.getString(R.string.share)));
+                Intent shareIntent = ShareUtils.createShareIntent(context, selectedVideos);
+                if (shareIntent != null) {
+                    baseFragment.getActivity().startActivity(shareIntent);
+                }
 
             } catch (Exception e) {
                 e.printStackTrace();

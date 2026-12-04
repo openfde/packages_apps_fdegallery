@@ -42,7 +42,14 @@ public class MediaGridAdapter extends RecyclerView.Adapter<MediaGridAdapter.Medi
 
         void onMediaClick(Multimedia media, int position);
 
-        void onMediaLongClick(View anchor, Multimedia media, int position);
+        /**
+         * 长按条目：默认空实现，各页面可在这里启动系统拖拽。
+         *
+         * @param anchor   被长按的条目视图（用于承载拖拽阴影）
+         * @param media    被长按的媒体
+         * @param position 条目位置
+         */
+        void onMediaDragStart(View anchor, Multimedia media, int position);
     }
 
     private static final int PAYLOAD_SIZE = 1;
@@ -121,8 +128,11 @@ public class MediaGridAdapter extends RecyclerView.Adapter<MediaGridAdapter.Medi
 
                     @Override
                     public void onLongPress(MotionEvent e) {
-                        // 长按不触发任何逻辑：与图片列表 / 视频列表一致，
-                        // 避免长按与“单击选中、双击预览”的交互冲突。
+                        // 长按触发系统拖拽：可直接拖到微信 / QQ / 桌面等目标发送（仿 DocumentsUI）。
+                        // 已选中多项时拖动全部选中项，否则只拖动当前这一项。
+                        if (listener != null) {
+                            listener.onMediaDragStart(holder.rootView, media, position);
+                        }
                     }
                 });
 

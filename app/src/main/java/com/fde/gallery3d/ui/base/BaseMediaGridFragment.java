@@ -4,7 +4,6 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
@@ -16,7 +15,6 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -32,10 +30,12 @@ import com.fde.gallery3d.ui.favorite.FavoriteStore;
 import com.fde.gallery3d.ui.picture.PicturePreviewFragment;
 import com.fde.gallery3d.ui.trash.TrashManager;
 import com.fde.gallery3d.ui.utils.DeviceUtils;
+import com.fde.gallery3d.ui.utils.ShareUtils;
 import com.fde.gallery3d.ui.view.CustomScrollBarView;
+import com.fde.gallery3d.ui.view.MediaDragHelper;
 import com.fde.gallery3d.ui.view.RecyclerScrollBinder;
+import com.fde.gallery3d.ui.view.RecyclerViewDragSelectHelper;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -100,6 +100,11 @@ public abstract class BaseMediaGridFragment extends Fragment
     /** Shift 范围选择的锚点（最后一次普通 / Ctrl 单击的位置，越界时取当前选中项）。 */
     private int anchorPos = -1;
 
+    // 拖动多选
+    private RecyclerViewDragSelectHelper dragSelectHelper;
+    private int dragAnchorPos = -1;
+    private boolean dragSelect = true;
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -121,6 +126,32 @@ public abstract class BaseMediaGridFragment extends Fragment
         recyclerView.setItemAnimator(null);
         recyclerView.setAdapter(adapter);
         RecyclerScrollBinder.bind(recyclerView, scrollBar);
+
+        // 拖动多选：按住条目不松手划过多个缩略图连续选中（仅在选择模式页面，如智能图册 / 收藏 / 回收站）
+        if (selectionEnabled) {
+            dragSelectHelper = new RecyclerViewDragSelectHelper(
+                    recyclerView, new RecyclerViewDragSelectHelper.Callback() {
+                        @Override
+                        public void onDragStart(int anchorPosition) {
+                            onDragSelectStart(anchorPosition);
+                        }
+
+                        @Override
+                        public void onDragTo(int position) {
+                            onDragSelectTo(position);
+                        }
+
+                        @Override
+                        public void onDragEnd() {
+                            onDragSelectEnd();
+                        }
+
+                        @Override
+                        public void onDragCancel() {
+                            onDragSelectEnd();
+                        }
+                    });
+        }
 
         btnHeaderAction.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -254,6 +285,10 @@ public abstract class BaseMediaGridFragment extends Fragment
 
     @Override
     public void onDestroyView() {
+        if (dragSelectHelper != null) {
+            dragSelectHelper.detach();
+            dragSelectHelper = null;
+        }
         if (layoutChangeListener != null && getActivity() != null) {
             getActivity().getWindow().getDecorView()
                     .removeOnLayoutChangeListener(layoutChangeListener);
@@ -489,6 +524,71 @@ public abstract class BaseMediaGridFragment extends Fragment
         updateBottomBarBySelection();
     }
 
+    /**
+     * 长按条目触发系统拖拽：把选中的图片 / 视频拖出窗口，可直接拖到微信 / QQ / 桌面等目标
+     * 发送（仿 DocumentsUI 的文件拖拽）。已选中多项时拖动全部选中项，否则拖动当前这一项。
+     */
+    @Override
+    public void onMediaDragStart(View anchor, Multimedia media, int position) {
+        if (media == null || TextUtils.isEmpty(media.getPath()) || mediaList == null) {
+            return;
+        }
+        List<Multimedia> dragItems = MediaDragHelper.resolveDragItems(mediaList, position);
+        if (dragItems.isEmpty()) {
+            return;
+        }
+        if (dragItems.size() > ShareUtils.MAX_SHARE_COUNT) {
+            toast(getString(R.string.can_not_choose_too_more));
+            return;
+        }
+        MediaDragHelper.startDrag(anchor, requireContext(), dragItems);
+    }
+
+    /**
+     * 拖动多选：进入拖动模式，起点未被选中则本次划过的条目全部选中；
+     * 起点已被选中则本次划过的条目全部取消选中（仿 MIUI 相册）。
+     */
+    private void onDragSelectStart(int position) {
+        if (!selectionEnabled || mediaList == null
+                || position < 0 || position >= mediaList.size()) {
+            return;
+        }
+        dragAnchorPos = position;
+        dragSelect = !mediaList.get(position).isSelected();
+        applyDragRange(position, position, dragSelect);
+        updateBottomBarBySelection();
+    }
+
+    private void onDragSelectTo(int position) {
+        if (!selectionEnabled || dragAnchorPos < 0 || mediaList == null
+                || position < 0 || position >= mediaList.size()) {
+            return;
+        }
+        applyDragRange(Math.min(dragAnchorPos, position),
+                Math.max(dragAnchorPos, position), dragSelect);
+    }
+
+    private void onDragSelectEnd() {
+        dragAnchorPos = -1;
+        if (selectionEnabled) {
+            updateBottomBarBySelection();
+        }
+    }
+
+    private void applyDragRange(int start, int end, boolean select) {
+        boolean changed = false;
+        for (int i = start; i <= end; i++) {
+            Multimedia media = mediaList.get(i);
+            if (media.isSelected() != select) {
+                media.setSelected(select);
+                changed = true;
+            }
+        }
+        if (changed && adapter != null) {
+            adapter.notifyItemRangeChanged(start, end - start + 1);
+        }
+    }
+
     protected List<Multimedia> getSelectedMedias() {
         List<Multimedia> selected = new ArrayList<>();
         if (mediaList == null) {
@@ -647,30 +747,25 @@ public abstract class BaseMediaGridFragment extends Fragment
     }
 
     protected void onShareClicked() {
+        List<Multimedia> selected = new ArrayList<>();
+        for (Multimedia media : mediaList) {
+            if (media.isSelected()) {
+                selected.add(media);
+            }
+        }
+        if (selected.isEmpty()) {
+            toast(getString(R.string.can_not_choose_empty));
+            return;
+        }
+        if (selected.size() > ShareUtils.MAX_SHARE_COUNT) {
+            toast(getString(R.string.can_not_choose_too_more));
+            return;
+        }
         try {
-            ArrayList<Uri> imageUris = new ArrayList<>();
-            for (Multimedia media : mediaList) {
-                if (media.isSelected()) {
-                    imageUris.add(FileProvider.getUriForFile(
-                            requireContext(),
-                            Constant.getProviderAuthority(requireContext()),
-                            new File(media.getPath())));
-                }
+            Intent shareIntent = ShareUtils.createShareIntent(requireContext(), selected);
+            if (shareIntent != null) {
+                startActivity(shareIntent);
             }
-            int size = imageUris.size();
-            if (size < 1) {
-                toast(getString(R.string.can_not_choose_empty));
-                return;
-            } else if (size > 9) {
-                toast(getString(R.string.can_not_choose_too_more));
-                return;
-            }
-            Intent intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            intent.setType("image/*");
-            intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, imageUris);
-            startActivity(Intent.createChooser(intent, getString(R.string.share)));
         } catch (Exception e) {
             e.printStackTrace();
         }

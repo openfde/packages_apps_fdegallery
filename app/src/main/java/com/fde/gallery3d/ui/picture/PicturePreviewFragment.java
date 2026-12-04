@@ -43,7 +43,6 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
-import androidx.core.content.FileProvider;
 import androidx.documentfile.provider.DocumentFile;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
@@ -71,13 +70,13 @@ import com.fde.gallery3d.ui.favorite.FavoriteStore;
 import com.fde.gallery3d.ui.utils.FileUtils;
 import com.fde.gallery3d.ui.utils.LogTools;
 import com.fde.gallery3d.ui.utils.SPUtils;
+import com.fde.gallery3d.ui.utils.ShareUtils;
 import com.fde.gallery3d.ui.utils.StringUtils;
 import com.fde.imageeditlibrary.editimage.EditImageActivity;
 import com.fde.imageeditlibrary.editimage.utils.BitmapUtils;
 import com.fde.imageeditlibrary.editimage.utils.Utils;
 import com.fde.imageeditlibrary.editimage.view.RotateImageView;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -722,32 +721,19 @@ public class PicturePreviewFragment extends Fragment implements View.OnClickList
 
         } else if (id == R.id.txtShare) {
 
-            ArrayList<Uri> imageUris = new ArrayList<>();
-            imageUris.add(
-                    FileProvider.getUriForFile(
-                            context,
-                            Constant.getProviderAuthority(context),
-                            new File(picture.getPath())
-                    )
-            );
-
-            Intent intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
-            intent.addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            );
-            intent.setType("image/*");
-            intent.putParcelableArrayListExtra(
-                    Intent.EXTRA_STREAM,
-                    imageUris
-            );
-
-            startActivity(
-                    Intent.createChooser(
-                            intent,
-                            context.getString(R.string.share)
-                    )
-            );
+            try {
+                if (picture == null) {
+                    return;
+                }
+                List<Multimedia> shareList = new ArrayList<>();
+                shareList.add(picture);
+                Intent shareIntent = ShareUtils.createShareIntent(context, shareList);
+                if (shareIntent != null) {
+                    startActivity(shareIntent);
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
 
         } else if (id == R.id.txtEdit) {
 
