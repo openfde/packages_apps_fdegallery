@@ -98,7 +98,7 @@
     <!-- Left side navigation -->
     <color name="side_bg">#F5F6F8</color>
     <color name="side_divider">#E4E6EB</color>
-    <color name="side_item_selected_bg">#33A4A9B2</color>
+    <color name="side_item_selected_bg">#3337B0E6</color>
     <color name="side_item_pressed_bg">#EAECF0</color>
     <color name="side_accent">#2F6FE0</color>
     <color name="blue">#00f</color>
