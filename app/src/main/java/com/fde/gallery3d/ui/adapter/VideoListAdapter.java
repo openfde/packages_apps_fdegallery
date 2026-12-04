@@ -127,8 +127,9 @@ public class VideoListAdapter extends RecyclerView.Adapter<VideoListAdapter.Vide
 
                     @Override
                     public void onLongPress(MotionEvent e) {
-                        // 长按不响应任何事件：与 MediaGridAdapter 一致，
-                        // 避免与“单击选中、双击预览”的交互冲突。
+                        // 长按触发系统拖拽：可直接拖到微信 / QQ / 桌面等目标发送（仿 DocumentsUI）。
+                        // 已选中多项时拖动全部选中项，否则只拖动当前这一项。
+                        viewEvent.onDragStart(holder.rootView, position, 0);
                     }
                 });
 

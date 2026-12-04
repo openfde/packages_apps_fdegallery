@@ -3,8 +3,6 @@ package com.fde.gallery3d.ui.trash;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
-import android.text.TextUtils;
-import android.view.View;
 
 import androidx.annotation.Nullable;
 
@@ -133,68 +131,6 @@ public class TrashFragment extends BaseMediaGridFragment {
             }
         }
         return null;
-    }
-
-    @Override
-    public void onMediaLongClick(View anchor, Multimedia media, int position) {
-        // 双击通过基类的 openMedia() 打开预览 / 播放；
-        // 长按仍然弹出恢复 / 彻底删除菜单。
-        showItemDialog(position);
-    }
-
-    private TrashItem getItem(int position) {
-        if (position < 0 || position >= items.size()) {
-            return null;
-        }
-        return items.get(position);
-    }
-
-    private void showItemDialog(final int position) {
-        final TrashItem item = getItem(position);
-        if (item == null) {
-            return;
-        }
-        String title = TextUtils.isEmpty(item.title) ? item.path : item.title;
-        AlertDialog.Builder builder = new AlertDialog.Builder(
-                requireContext(), com.fde.imageeditlibrary.R.style.RoundedAlertDialog);
-        builder.setTitle(title);
-        builder.setItems(new CharSequence[]{
-                getString(R.string.restore),
-                getString(R.string.delete_forever)
-        }, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                if (which == 0) {
-                    restore(item);
-                } else {
-                    confirmDelete(item);
-                }
-            }
-        });
-        builder.setNegativeButton(R.string.cancel, null);
-        builder.show();
-    }
-
-    private void restore(TrashItem item) {
-        boolean success = TrashManager.restore(requireContext(), item);
-        toast(getString(success ? R.string.restore_success : R.string.restore_failed));
-        reload();
-    }
-
-    private void confirmDelete(final TrashItem item) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(
-                requireContext(), com.fde.imageeditlibrary.R.style.RoundedAlertDialog);
-        builder.setTitle(R.string.delete_forever);
-        builder.setMessage(R.string.delete_forever_confirm);
-        builder.setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                TrashManager.deleteForever(requireContext(), item);
-                reload();
-            }
-        });
-        builder.setNegativeButton(R.string.cancel, null);
-        builder.show();
     }
 
     private void confirmClear() {

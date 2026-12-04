@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -17,7 +16,6 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -31,10 +29,11 @@ import com.fde.gallery3d.ui.trash.TrashManager;
 import com.fde.gallery3d.ui.utils.DeviceUtils;
 import com.fde.gallery3d.ui.utils.FileUtils;
 import com.fde.gallery3d.ui.utils.SPUtils;
+import com.fde.gallery3d.ui.utils.ShareUtils;
 import com.fde.gallery3d.ui.view.CustomScrollBarView;
+import com.fde.gallery3d.ui.view.MediaDragHelper;
 import com.fde.gallery3d.ui.view.RecyclerScrollBinder;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -151,21 +150,15 @@ public class TimeLineActivity extends BaseActivity implements View.OnClickListen
 
         if (id == R.id.txtShare) {
             try {
-                ArrayList<Uri> imageUris = new ArrayList<>();
+                List<Multimedia> selectedMedia = new ArrayList<>();
 
                 for (int i = 0; i < list.size(); i++) {
                     if (list.get(i).isSelected()) {
-                        imageUris.add(
-                                FileProvider.getUriForFile(
-                                        context,
-                                        Constant.getProviderAuthority(context),
-                                        new File(list.get(i).getPath())
-                                )
-                        );
+                        selectedMedia.add(list.get(i));
                     }
                 }
 
-                int size = imageUris.size();
+                int size = selectedMedia.size();
 
                 if (size < 1) {
                     showShortToast(
@@ -173,25 +166,16 @@ public class TimeLineActivity extends BaseActivity implements View.OnClickListen
                     return;
                 }
 
-                if (size > 9) {
+                if (size > ShareUtils.MAX_SHARE_COUNT) {
                     showShortToast(
                             context.getString(R.string.can_not_choose_too_more));
                     return;
                 }
 
-                Intent intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
-                intent.addFlags(
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                intent.setType("image/*");
-                intent.putParcelableArrayListExtra(
-                        Intent.EXTRA_STREAM,
-                        imageUris);
-
-                startActivity(
-                        Intent.createChooser(
-                                intent,
-                                context.getString(R.string.share)));
+                Intent shareIntent = ShareUtils.createShareIntent(context, selectedMedia);
+                if (shareIntent != null) {
+                    startActivity(shareIntent);
+                }
 
             } catch (Exception e) {
                 e.printStackTrace();
@@ -303,6 +287,23 @@ public class TimeLineActivity extends BaseActivity implements View.OnClickListen
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    @Override
+    public void onDragStart(View anchor, int pos, int groupPos) {
+        if (list == null || pos < 0 || pos >= list.size()) {
+            return;
+        }
+        // 已选中多项时拖动全部选中项，否则只拖动当前这一项（与 DocumentsUI 的选中拖拽一致）。
+        List<Multimedia> dragItems = MediaDragHelper.resolveDragItems(list, pos);
+        if (dragItems.isEmpty()) {
+            return;
+        }
+        if (dragItems.size() > ShareUtils.MAX_SHARE_COUNT) {
+            showShortToast(context.getString(R.string.can_not_choose_too_more));
+            return;
+        }
+        MediaDragHelper.startDrag(anchor, context, dragItems);
     }
 
     private void updateBottomBarBySelection() {

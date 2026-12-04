@@ -4,7 +4,6 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
@@ -16,7 +15,6 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -32,11 +30,12 @@ import com.fde.gallery3d.ui.favorite.FavoriteStore;
 import com.fde.gallery3d.ui.picture.PicturePreviewFragment;
 import com.fde.gallery3d.ui.trash.TrashManager;
 import com.fde.gallery3d.ui.utils.DeviceUtils;
+import com.fde.gallery3d.ui.utils.ShareUtils;
 import com.fde.gallery3d.ui.view.CustomScrollBarView;
+import com.fde.gallery3d.ui.view.MediaDragHelper;
 import com.fde.gallery3d.ui.view.RecyclerScrollBinder;
 import com.fde.gallery3d.ui.view.RecyclerViewDragSelectHelper;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -526,6 +525,26 @@ public abstract class BaseMediaGridFragment extends Fragment
     }
 
     /**
+     * 长按条目触发系统拖拽：把选中的图片 / 视频拖出窗口，可直接拖到微信 / QQ / 桌面等目标
+     * 发送（仿 DocumentsUI 的文件拖拽）。已选中多项时拖动全部选中项，否则拖动当前这一项。
+     */
+    @Override
+    public void onMediaDragStart(View anchor, Multimedia media, int position) {
+        if (media == null || TextUtils.isEmpty(media.getPath()) || mediaList == null) {
+            return;
+        }
+        List<Multimedia> dragItems = MediaDragHelper.resolveDragItems(mediaList, position);
+        if (dragItems.isEmpty()) {
+            return;
+        }
+        if (dragItems.size() > ShareUtils.MAX_SHARE_COUNT) {
+            toast(getString(R.string.can_not_choose_too_more));
+            return;
+        }
+        MediaDragHelper.startDrag(anchor, requireContext(), dragItems);
+    }
+
+    /**
      * 拖动多选：进入拖动模式，起点未被选中则本次划过的条目全部选中；
      * 起点已被选中则本次划过的条目全部取消选中（仿 MIUI 相册）。
      */
@@ -728,30 +747,25 @@ public abstract class BaseMediaGridFragment extends Fragment
     }
 
     protected void onShareClicked() {
+        List<Multimedia> selected = new ArrayList<>();
+        for (Multimedia media : mediaList) {
+            if (media.isSelected()) {
+                selected.add(media);
+            }
+        }
+        if (selected.isEmpty()) {
+            toast(getString(R.string.can_not_choose_empty));
+            return;
+        }
+        if (selected.size() > ShareUtils.MAX_SHARE_COUNT) {
+            toast(getString(R.string.can_not_choose_too_more));
+            return;
+        }
         try {
-            ArrayList<Uri> imageUris = new ArrayList<>();
-            for (Multimedia media : mediaList) {
-                if (media.isSelected()) {
-                    imageUris.add(FileProvider.getUriForFile(
-                            requireContext(),
-                            Constant.getProviderAuthority(requireContext()),
-                            new File(media.getPath())));
-                }
+            Intent shareIntent = ShareUtils.createShareIntent(requireContext(), selected);
+            if (shareIntent != null) {
+                startActivity(shareIntent);
             }
-            int size = imageUris.size();
-            if (size < 1) {
-                toast(getString(R.string.can_not_choose_empty));
-                return;
-            } else if (size > 9) {
-                toast(getString(R.string.can_not_choose_too_more));
-                return;
-            }
-            Intent intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            intent.setType("image/*");
-            intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, imageUris);
-            startActivity(Intent.createChooser(intent, getString(R.string.share)));
         } catch (Exception e) {
             e.printStackTrace();
         }

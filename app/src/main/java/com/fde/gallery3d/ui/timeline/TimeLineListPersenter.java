@@ -22,14 +22,12 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -48,11 +46,12 @@ import com.fde.gallery3d.ui.trash.TrashManager;
 import com.fde.gallery3d.ui.utils.DeviceUtils;
 import com.fde.gallery3d.ui.utils.FileUtils;
 import com.fde.gallery3d.ui.utils.SPUtils;
+import com.fde.gallery3d.ui.utils.ShareUtils;
 import com.fde.gallery3d.ui.view.CustomScrollBarView;
+import com.fde.gallery3d.ui.view.MediaDragHelper;
 import com.fde.gallery3d.ui.view.RecyclerScrollBinder;
 import com.fde.gallery3d.ui.view.RecyclerViewDragSelectHelper;
 
-import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -376,6 +375,37 @@ public class TimeLineListPersenter implements ViewEvent, View.OnClickListener {
         }
     }
 
+    @Override
+    public void onDragStart(View anchor, int pos, int groupPos) {
+        // 摊平列表里只有媒体条目才会触发长按（日期标题没有 GestureDetector），
+        // 这里仍做类型判断兜底。
+        if (items == null || pos < 0 || pos >= items.size()
+                || !(items.get(pos) instanceof Multimedia)) {
+            return;
+        }
+        Multimedia pressed = (Multimedia) items.get(pos);
+        List<Multimedia> dragItems = new ArrayList<>();
+        if (pressed.isSelected()) {
+            // 已选中多项：拖动全部选中项（与 DocumentsUI 的选中拖拽一致）
+            for (Object item : items) {
+                if (item instanceof Multimedia && ((Multimedia) item).isSelected()) {
+                    dragItems.add((Multimedia) item);
+                }
+            }
+        } else {
+            dragItems.add(pressed);
+        }
+        if (dragItems.isEmpty()) {
+            return;
+        }
+        if (dragItems.size() > ShareUtils.MAX_SHARE_COUNT) {
+            baseFragment.showShortToast(
+                    context.getString(R.string.can_not_choose_too_more));
+            return;
+        }
+        MediaDragHelper.startDrag(anchor, context, dragItems);
+    }
+
     private void updateBottomBarBySelection() {
         updateBottomBarBySelection(false);
     }
@@ -550,37 +580,27 @@ public class TimeLineListPersenter implements ViewEvent, View.OnClickListener {
         int id = view.getId();
         if (id == R.id.txtShare) {
             try {
-                ArrayList<Uri> imageUris = new ArrayList<>();
+                List<Multimedia> selectedMedia = new ArrayList<>();
                 for (int i = 0; i < items.size(); i++) {
                     if (items.get(i) instanceof Multimedia
                             && ((Multimedia) items.get(i)).isSelected()) {
-                        imageUris.add(
-                                FileProvider.getUriForFile(
-                                        context,
-                                        Constant.getProviderAuthority(context),
-                                        new File(((Multimedia) items.get(i)).getPath())
-                                )
-                        );
+                        selectedMedia.add((Multimedia) items.get(i));
                     }
                 }
-                int size = imageUris.size();
+                int size = selectedMedia.size();
                 if (size < 1) {
                     baseFragment.showShortToast(
                             context.getString(R.string.can_not_choose_empty));
                     return;
-                } else if (size > 9) {
+                } else if (size > ShareUtils.MAX_SHARE_COUNT) {
                     baseFragment.showShortToast(
                             context.getString(R.string.can_not_choose_too_more));
                     return;
                 }
-                Intent intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
-                intent.addFlags(
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                intent.setType("image/*");
-                intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, imageUris);
-                baseFragment.getActivity().startActivity(
-                        Intent.createChooser(intent, context.getString(R.string.share)));
+                Intent shareIntent = ShareUtils.createShareIntent(context, selectedMedia);
+                if (shareIntent != null) {
+                    baseFragment.getActivity().startActivity(shareIntent);
+                }
             } catch (Exception e) {
                 e.printStackTrace();
             }
