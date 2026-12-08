@@ -664,7 +664,8 @@ public abstract class BaseMediaGridFragment extends Fragment
     }
 
     /**
-     * 收藏按钮状态：NORMAL 下已全部收藏时显示实心图标；收藏页固定为实心（取消收藏）。
+     * 收藏按钮状态：NORMAL 下已全部收藏时显示实心图标并切换为“取消收藏”文案；
+     * 收藏页固定为实心（取消收藏）。
      */
     private void updateCollectButtonState() {
         if (txtCollect == null) {
@@ -674,6 +675,7 @@ public abstract class BaseMediaGridFragment extends Fragment
             return;
         }
         if (gridMode == GridMode.FAVORITE) {
+            txtCollect.setText(R.string.unfavorite);
             setCollectIcon(true);
             return;
         }
@@ -688,7 +690,9 @@ public abstract class BaseMediaGridFragment extends Fragment
                 }
             }
         }
-        setCollectIcon(hasSelected && allFavorite);
+        boolean favorite = hasSelected && allFavorite;
+        txtCollect.setText(favorite ? R.string.unfavorite : R.string.favorite);
+        setCollectIcon(favorite);
     }
 
     private void setCollectIcon(boolean filled) {
@@ -772,7 +776,7 @@ public abstract class BaseMediaGridFragment extends Fragment
     }
 
     /**
-     * 收藏按钮：NORMAL 收藏选中项；FAVORITE 取消收藏选中项。
+     * 收藏按钮：选中项已全部收藏时点击取消收藏，否则收藏选中项。
      */
     protected void onCollectClicked() {
         List<Multimedia> selected = getSelectedMedias();
@@ -790,13 +794,28 @@ public abstract class BaseMediaGridFragment extends Fragment
             toast(getString(R.string.favorite_removed_count, count));
             removeSelectedMedias(selected);
         } else {
+            boolean allFavorite = true;
+            for (Multimedia media : selected) {
+                if (!FavoriteStore.isFavorite(requireContext(), media.getPath())) {
+                    allFavorite = false;
+                    break;
+                }
+            }
             int count = 0;
             for (Multimedia media : selected) {
-                if (FavoriteStore.add(requireContext(), media)) {
+                boolean done;
+                if (allFavorite) {
+                    done = FavoriteStore.remove(requireContext(), media.getPath());
+                } else {
+                    done = FavoriteStore.add(requireContext(), media);
+                }
+                if (done) {
                     count++;
                 }
             }
-            toast(getString(R.string.favorite_added_count, count));
+            toast(getString(allFavorite
+                    ? R.string.favorite_removed_count
+                    : R.string.favorite_added_count, count));
             updateCollectButtonState();
         }
     }

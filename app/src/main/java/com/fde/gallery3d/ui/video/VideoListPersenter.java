@@ -469,7 +469,8 @@ public class VideoListPersenter implements ViewEvent, View.OnClickListener {
     }
 
     /**
-     * 选中项都已收藏时，收藏按钮显示已收藏图标
+     * 选中项都已收藏时，收藏按钮显示已收藏图标并切换为“取消收藏”文案；
+     * 否则显示未收藏图标并切换为“收藏”文案。
      */
     private void updateCollectButtonState() {
         if (txtCollect == null) {
@@ -488,6 +489,7 @@ public class VideoListPersenter implements ViewEvent, View.OnClickListener {
             }
         }
         boolean favorite = hasSelected && allFavorite;
+        txtCollect.setText(favorite ? R.string.unfavorite : R.string.favorite);
         Drawable drawableTop = context.getDrawable(
                 favorite ? R.drawable.ic_favorite : R.drawable.ic_favorite_border);
         drawableTop.setBounds(
@@ -606,22 +608,46 @@ public class VideoListPersenter implements ViewEvent, View.OnClickListener {
 
         } else if (id == R.id.txtCollect) {
 
-            int count = 0;
+            List<Multimedia> selectedVideos = new ArrayList<>();
             for (int i = 0; i < list.size(); i++) {
                 Multimedia video = list.get(i);
-                if (video.isSelected() && FavoriteStore.add(context, video)) {
-                    count++;
+                if (video.isSelected()) {
+                    selectedVideos.add(video);
                 }
             }
 
-            if (count < 1) {
+            if (selectedVideos.isEmpty()) {
                 baseFragment.showShortToast(
                         context.getString(R.string.can_not_choose_empty));
                 return;
             }
 
+            // 选中项已全部收藏时点击为“取消收藏”，否则为“收藏”
+            boolean allFavorite = true;
+            for (Multimedia video : selectedVideos) {
+                if (!FavoriteStore.isFavorite(context, video.getPath())) {
+                    allFavorite = false;
+                    break;
+                }
+            }
+
+            int count = 0;
+            for (Multimedia video : selectedVideos) {
+                boolean done;
+                if (allFavorite) {
+                    done = FavoriteStore.remove(context, video.getPath());
+                } else {
+                    done = FavoriteStore.add(context, video);
+                }
+                if (done) {
+                    count++;
+                }
+            }
+
             baseFragment.showShortToast(
-                    context.getString(R.string.favorite_added_count, count));
+                    context.getString(allFavorite
+                            ? R.string.favorite_removed_count
+                            : R.string.favorite_added_count, count));
 
             updateCollectButtonState();
 
