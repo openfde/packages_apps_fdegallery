@@ -389,7 +389,7 @@ final class DlnaHttpServer {
     }
 
     /** Parsed HTTP request line + headers. */
-    private static final class Request {
+    static final class Request {
         final String method;
         final String path;
         final java.util.Map<String, String> headers;

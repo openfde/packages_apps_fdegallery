@@ -91,6 +91,9 @@ class MainActivity : AppCompatActivity() {
 
         triggerSystemMediaScan();
 
+        // DLNA 接收端：启动常驻渲染器服务，让其它视频 App 可以投屏到本机
+        com.fde.gallery3d.ui.dlna.DlnaRendererService.start(this);
+
         setupTransparentCaptionBar();
         setupCaptionBarInsets();
         setupGestureExclusion();

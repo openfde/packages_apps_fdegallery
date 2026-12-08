@@ -33,6 +33,8 @@ import com.fde.gallery3d.ui.base.BaseActivity;
 import com.fde.gallery3d.ui.bean.Multimedia;
 import com.fde.gallery3d.ui.dlna.CastDeviceListDialog;
 import com.fde.gallery3d.ui.dlna.DlnaDevice;
+import com.fde.gallery3d.ui.dlna.DlnaRendererManager;
+import com.fde.gallery3d.ui.dlna.DlnaRendererService;
 import com.fde.gallery3d.ui.dlna.VideoCastController;
 import com.fde.gallery3d.ui.utils.FileUtils;
 import com.fde.gallery3d.ui.utils.LogTools;
@@ -52,6 +54,13 @@ import java.util.Locale;
 
 public class VideoPlayActivity extends BaseActivity {
 
+    /**
+     * Extra marking that this window was launched to render an incoming DLNA
+     * stream (someone cast a video INTO FdeGallery). UI for casting OUT is
+     * hidden in that mode and playback is driven by the remote controller.
+     */
+    public static final String EXTRA_DLNA_RENDERER = "dlna_renderer";
+
     private SimpleExoPlayer player;
     private PlayerView playerView;
     private Multimedia videoData;
@@ -64,6 +73,10 @@ public class VideoPlayActivity extends BaseActivity {
     ImageView imgCastStop;
 
     Context context;
+
+    // DLNA 接收端：本窗口作为远程控制器(viewer APP)的播放目标
+    private boolean isDmrSession;
+    private DlnaRendererManager dmrManager;
 
     private VideoCastController castController;
     private volatile boolean lastCastPlaySent;
@@ -149,6 +162,76 @@ public class VideoPlayActivity extends BaseActivity {
         }
     };
 
+    // DLNA 接收端：由 DlnaRendererManager（远程控制器下发 SOAP 指令后）在主线程调用
+    private final DlnaRendererManager.RendererPlayer dmrPlayer =
+            new DlnaRendererManager.RendererPlayer() {
+                @Override
+                public void remotePlay() {
+                    if (player != null) {
+                        player.setPlayWhenReady(true);
+                    }
+                }
+
+                @Override
+                public void remotePause() {
+                    if (player != null) {
+                        player.setPlayWhenReady(false);
+                    }
+                }
+
+                @Override
+                public void remoteStop() {
+                    if (player != null) {
+                        player.setPlayWhenReady(false);
+                        player.seekTo(0);
+                    }
+                }
+
+                @Override
+                public void remoteSeekTo(long positionMs) {
+                    if (player != null) {
+                        player.seekTo(positionMs);
+                    }
+                }
+
+                @Override
+                public void remoteSetVolume(float volume) {
+                    if (player != null) {
+                        player.setVolume(Math.max(0f, Math.min(1f, volume)));
+                    }
+                }
+
+                @Override
+                public long getPositionMs() {
+                    return player != null ? player.getCurrentPosition() : 0L;
+                }
+            };
+
+    // DLNA 接收端：把本地播放器的播放/暂停/进度/结束状态回告给渲染端管理器
+    private final Player.DefaultEventListener dmrEventListener =
+            new Player.DefaultEventListener() {
+                @Override
+                public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
+                    if (dmrManager == null) {
+                        return;
+                    }
+                    if (playbackState == Player.STATE_READY && player != null) {
+                        dmrManager.reportDuration(player.getDuration());
+                    }
+                    if (playbackState == Player.STATE_ENDED) {
+                        dmrManager.reportEnded();
+                    }
+                    dmrManager.reportPlayerState(playWhenReady);
+                }
+
+                @Override
+                public void onSeekProcessed() {
+                    if (dmrManager != null && player != null) {
+                        dmrManager.reportSeekPosition(player.getCurrentPosition());
+                    }
+                }
+            };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -174,10 +257,26 @@ public class VideoPlayActivity extends BaseActivity {
             }
         }
 
+        // DLNA 接收端：其它视频 App 投到本机的流，播放窗口由渲染端控制，隐藏“投出去”的入口
+        isDmrSession = getIntent().getBooleanExtra(EXTRA_DLNA_RENDERER, false);
+        if (isDmrSession) {
+            imgCast.setVisibility(View.GONE);
+            hideCastBar();
+            dmrManager = DlnaRendererManager.get(this);
+        }
+
+        // 常驻 DLNA 接收端：即使从外部链接直接进入播放页（未经过 MainActivity）也保持可被发现
+        DlnaRendererService.start(this);
+
         castController = new VideoCastController(this);
         castController.addListener(castListener);
 
         initializePlayer();
+
+        // DLNA 接收端：把本窗口注册为活跃渲染目标，按当前传输状态恢复播放
+        if (isDmrSession && videoData != null && videoData.getPath() != null) {
+            dmrManager.attachPlayer(dmrPlayer, videoData.getPath());
+        }
 //        initPlayer();
 
         imgDetails.setOnClickListener(new View.OnClickListener() {
@@ -313,14 +412,15 @@ public class VideoPlayActivity extends BaseActivity {
     private void initializePlayer() {
         player = ExoPlayerFactory.newSimpleInstance(context);
         player.addListener(playerEventListener);
+        if (isDmrSession) {
+            player.addListener(dmrEventListener);
+        }
         playerView.setPlayer(player);
 
         try {
-            Uri videoUri;
-            if (videoData.getPath() != null && videoData.getPath().contains("content://")) {
-                videoUri = Uri.parse(videoData.getPath());
-            } else {
-                videoUri = Uri.fromFile(new File(videoData.getPath()));
+            Uri videoUri = buildVideoUri(videoData != null ? videoData.getPath() : null);
+            if (videoUri == null) {
+                return;
             }
 
             MediaSource mediaSource =
@@ -333,12 +433,36 @@ public class VideoPlayActivity extends BaseActivity {
 
             if (player != null) {
                 player.prepare(mediaSource);
-                player.setPlayWhenReady(true);
+                // DLNA 接收端：仅当控制器已下发 Play 才自动播放，否则保持暂停待命
+                boolean autoPlay = true;
+                if (isDmrSession && dmrManager != null) {
+                    autoPlay = DlnaRendererManager.STATE_PLAYING
+                            .equals(dmrManager.getTransportState());
+                }
+                player.setPlayWhenReady(autoPlay);
             }
 
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    /**
+     * Resolve a media string into a playable Uri: {@code content://} and
+     * {@code http(s)://} (DLNA remote stream) are pushed straight to the
+     * player, everything else is treated as a local file path.
+     */
+    private Uri buildVideoUri(String path) {
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        if (path.startsWith("content://")
+                || path.startsWith("http://")
+                || path.startsWith("https://")
+                || path.startsWith("rtsp://")) {
+            return Uri.parse(path);
+        }
+        return Uri.fromFile(new File(path));
     }
 
 
@@ -365,6 +489,10 @@ public class VideoPlayActivity extends BaseActivity {
     protected void onDestroy() {
         super.onDestroy();
         LogTools.i("----------onDestroy---------");
+        if (isDmrSession && dmrManager != null) {
+            dmrManager.clearActivePlayer(dmrPlayer);
+            dmrManager = null;
+        }
         if (castController != null) {
             castController.removeListener(castListener);
             castController.disconnect();
@@ -373,6 +501,9 @@ public class VideoPlayActivity extends BaseActivity {
         }
         if (player != null) {
             player.removeListener(playerEventListener);
+            if (isDmrSession) {
+                player.removeListener(dmrEventListener);
+            }
             player.release();
         }
         player = null;

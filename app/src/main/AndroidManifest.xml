@@ -173,6 +173,14 @@
                 <action android:name="android.app.appfunctions.AppFunctionService" />
             </intent-filter>
         </service>
+
+        <!--
+        DLNA 接收端：常驻后台，对外广播 FdeGallery 是一台 Media Renderer，
+        其它视频 App 可通过 DLNA 把视频投到本机并在新窗口播放。
+        -->
+        <service
+            android:name=".ui.dlna.DlnaRendererService"
+            android:exported="false" />
     </application>
 
 </manifest>
