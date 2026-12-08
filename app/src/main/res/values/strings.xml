@@ -139,4 +139,19 @@
     <string name="open">Open</string>
     <string name="exit">Exit</string>
     <string name="no_text">No text recognized</string>
+
+    <!-- DLNA cast -->
+    <string name="cast_button">Cast to TV</string>
+    <string name="cast_dialog_title">Select device</string>
+    <string name="cast_searching">Searching for DLNA devices on the network…</string>
+    <string name="cast_no_device">No castable device found. Make sure the TV / device is on the same network, then rescan.</string>
+    <string name="cast_rescan">Rescan</string>
+    <string name="cast_cancel">Cancel</string>
+    <string name="cast_connecting">Connecting to %1$s…</string>
+    <string name="cast_connected">Casting to %1$s</string>
+    <string name="cast_connecting_failed">Failed to cast: %1$s</string>
+    <string name="cast_stop_tip">Stop casting</string>
+    <string name="cast_pause_tip">Pause</string>
+    <string name="cast_play_tip">Play</string>
+    <string name="cast_disconnect_confirm">Disconnect casting to %1$s?</string>
 </resources>

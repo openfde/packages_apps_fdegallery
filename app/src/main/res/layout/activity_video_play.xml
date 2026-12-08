@@ -37,4 +37,59 @@
         android:layout_margin="8dp"
         android:layout_height="wrap_content"/>
 
+    <ImageView
+        android:id="@+id/imgCast"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_alignParentLeft="true"
+        android:layout_alignParentTop="true"
+        android:layout_margin="8dp"
+        android:padding="8dp"
+        android:background="@drawable/bg_cast_button"
+        android:src="@drawable/ic_cast"
+        android:contentDescription="@string/cast_button" />
+
+    <!-- DLNA 投屏状态控制条：显示目标设备，可暂停/播放、断开投屏 -->
+    <LinearLayout
+        android:id="@+id/layoutCastBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_marginTop="56dp"
+        android:background="#B3000000"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="14dp"
+        android:paddingTop="6dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="6dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvCastStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="@android:color/white"
+            android:textSize="14sp" />
+
+        <ImageView
+            android:id="@+id/imgCastPause"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="8dp"
+            android:src="@drawable/ic_cast_pause"
+            android:contentDescription="@string/cast_pause_tip" />
+
+        <ImageView
+            android:id="@+id/imgCastStop"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="8dp"
+            android:src="@drawable/ic_cast_stop"
+            android:contentDescription="@string/cast_stop_tip" />
+    </LinearLayout>
+
 </RelativeLayout>

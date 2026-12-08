@@ -98,4 +98,19 @@
     <string name="open">打开</string>
     <string name="exit">关闭</string>
     <string name="no_text">无识别到文字</string>
+
+    <!-- DLNA 投屏 -->
+    <string name="cast_button">投屏到电视</string>
+    <string name="cast_dialog_title">选择投屏设备</string>
+    <string name="cast_searching">正在搜索局域网中的 DLNA 设备…</string>
+    <string name="cast_no_device">未发现可投屏设备，请确认电视/设备与本机处于同一网络后重新扫描</string>
+    <string name="cast_rescan">重新扫描</string>
+    <string name="cast_cancel">取消</string>
+    <string name="cast_connecting">正在连接 %1$s…</string>
+    <string name="cast_connected">已投屏到 %1$s</string>
+    <string name="cast_connecting_failed">投屏失败：%1$s</string>
+    <string name="cast_stop_tip">断开投屏</string>
+    <string name="cast_pause_tip">暂停</string>
+    <string name="cast_play_tip">播放</string>
+    <string name="cast_disconnect_confirm">断开与 %1$s 的投屏？</string>
 </resources>

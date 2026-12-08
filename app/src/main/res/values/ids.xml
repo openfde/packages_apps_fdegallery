@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Programmatic view ids used by the DLNA cast feature. -->
+<resources>
+    <item name="tvCastStatus" type="id" />
+    <item name="listCastDevices" type="id" />
+</resources>
