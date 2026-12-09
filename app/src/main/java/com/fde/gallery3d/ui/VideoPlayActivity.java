@@ -44,8 +44,11 @@ import com.google.android.exoplayer2.Player;
 import com.google.android.exoplayer2.SimpleExoPlayer;
 import com.google.android.exoplayer2.source.ExtractorMediaSource;
 import com.google.android.exoplayer2.source.MediaSource;
+import com.google.android.exoplayer2.source.hls.HlsMediaSource;
 import com.google.android.exoplayer2.ui.PlayerView;
+import com.google.android.exoplayer2.upstream.DataSource;
 import com.google.android.exoplayer2.upstream.DefaultDataSourceFactory;
+import com.google.android.exoplayer2.upstream.DefaultHttpDataSourceFactory;
 import com.google.android.exoplayer2.util.Util;
 
 import java.io.File;
@@ -423,13 +426,7 @@ public class VideoPlayActivity extends BaseActivity {
                 return;
             }
 
-            MediaSource mediaSource =
-                    new ExtractorMediaSource.Factory(
-                            new DefaultDataSourceFactory(
-                                    context,
-                                    Util.getUserAgent(context, "Gallery3D")
-                            )
-                    ).createMediaSource(videoUri);
+            MediaSource mediaSource = createMediaSource(videoUri);
 
             if (player != null) {
                 player.prepare(mediaSource);
@@ -445,6 +442,45 @@ public class VideoPlayActivity extends BaseActivity {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    /**
+     * 腾讯视频 / B 站等 App 通过 DLNA 投屏时推的多是 HLS（.m3u8）流，必须用
+     * {@link HlsMediaSource} 才能播放；本地/普通网络 MP4 仍走渐进的
+     * {@link ExtractorMediaSource}。
+     */
+    private MediaSource createMediaSource(Uri uri) {
+        if (isHls(uri)) {
+            return new HlsMediaSource.Factory(buildHttpDataSourceFactory(uri))
+                    .createMediaSource(uri);
+        }
+        DataSource.Factory factory = new DefaultDataSourceFactory(
+                context, Util.getUserAgent(context, "Gallery3D"));
+        return new ExtractorMediaSource.Factory(factory).createMediaSource(uri);
+    }
+
+    /**
+     * HLS 数据源：带常规 User-Agent，并补上与媒体同源的 Referer，
+     * 提升腾讯视频 / 爱奇艺等防盗链流拉取成功率。
+     */
+    private DataSource.Factory buildHttpDataSourceFactory(Uri uri) {
+        DefaultHttpDataSourceFactory factory = new DefaultHttpDataSourceFactory(
+                Util.getUserAgent(context, "Gallery3D"));
+        if (uri != null && uri.isAbsolute() && uri.getHost() != null) {
+            String origin = uri.getScheme() + "://" + uri.getHost();
+            if (uri.getPort() >= 0) {
+                origin += ":" + uri.getPort();
+            }
+            factory.setDefaultRequestProperty("Referer", origin);
+        }
+        return factory;
+    }
+
+    private static boolean isHls(Uri uri) {
+        if (uri == null) {
+            return false;
+        }
+        return uri.toString().toLowerCase(Locale.US).contains("m3u8");
     }
 
     /**

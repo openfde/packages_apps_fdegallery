@@ -78,6 +78,7 @@ dependencies {
     implementation(files("libs/tesseract4android-4.8.0.aar"))
     implementation(files("libs/exoplayer-core-2.10.1.aar"))
     implementation(files("libs/exoplayer-ui-2.10.1.aar"))
+    implementation(files("libs/exoplayer-hls-2.10.1.aar"))
     implementation(files("libs/exoplayer-r1.5.16.aar"))
     implementation(files("libs/tensorflow-lite-2.16.1.aar"))
     implementation(files("libs/tensorflow-lite-api-2.16.1.aar"))

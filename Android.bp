@@ -45,6 +45,12 @@ android_library_import {
     sdk_version: "current",
 }
 
+android_library_import {
+    name: "gallery-lib-exoplayer-v2-hls",
+    aars: ["app/libs/exoplayer-hls-2.10.1.aar"],
+    sdk_version: "current",
+}
+
 
 android_library_import {
     name: "gallery-lib-glide",
@@ -309,6 +315,7 @@ android_app {
         "gallery-lib-exoplayer",
         "gallery-lib-exoplayer-v2-core",
         "gallery-lib-exoplayer-v2-ui",
+        "gallery-lib-exoplayer-v2-hls",
         "gallery-lib-tensorflow-lite",
         "gallery-lib-tensorflow-lite-api",
         "gallery-lib-glide",

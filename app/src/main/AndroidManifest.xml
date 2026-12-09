@@ -46,8 +46,8 @@
             tools:targetApi="24">
 
             <layout
-                android:minWidth="1200dp"
-                android:minHeight="800dp"
+                android:minWidth="800dp"
+                android:minHeight="500dp"
                 android:defaultWidth="1200dp"
                 android:defaultHeight="800dp" />
 
@@ -68,8 +68,8 @@
             android:resizeableActivity="true"
             android:exported="true">
             <layout
-                android:minWidth="1200dp"
-                android:minHeight="800dp"
+                android:minWidth="800dp"
+                android:minHeight="500dp"
                 android:defaultWidth="1200dp"
                 android:defaultHeight="800dp" />
             <intent-filter>
@@ -97,8 +97,8 @@
             android:screenOrientation="portrait">
 
             <layout
-                android:minWidth="1000dp"
-                android:minHeight="750dp"
+                android:minWidth="800dp"
+                android:minHeight="450dp"
                 android:defaultWidth="1000dp"
                 android:defaultHeight="750dp" />
 
@@ -119,8 +119,8 @@
             android:screenOrientation="portrait">
 
             <layout
-                android:minWidth="1200dp"
-                android:minHeight="800dp"
+                android:minWidth="800dp"
+                android:minHeight="450dp"
                 android:defaultWidth="1200dp"
                 android:defaultHeight="800dp" />
 
