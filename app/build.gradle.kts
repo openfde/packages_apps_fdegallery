@@ -76,10 +76,13 @@ dependencies {
     // 它们复用同一条 gOCR 原生管线（libmlkit_google_ocr_pipeline.so），
     // 在本设备（ARM64 仿真谎报 dotprod/fp16）上同样返回 0 个文本块。
     implementation(files("libs/tesseract4android-4.8.0.aar"))
-    implementation(files("libs/exoplayer-core-2.10.1.aar"))
-    implementation(files("libs/exoplayer-ui-2.10.1.aar"))
-    implementation(files("libs/exoplayer-hls-2.10.1.aar"))
-    implementation(files("libs/exoplayer-r1.5.16.aar"))
+    // AndroidX Media3（ExoPlayer2 的继承者）：本地 AAR 由 Android.bp 的
+    // android_library_import 消费，Gradle 这里用 Maven 坐标自动解析全部传递依赖
+    // （media3-common / -container / -datasource / -decoder / -extractor /
+    // -database / guava / concurrent-futures / annotation / exifinterface 等）。
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
+    implementation("androidx.media3:media3-ui:1.11.1")
     implementation(files("libs/tensorflow-lite-2.16.1.aar"))
     implementation(files("libs/tensorflow-lite-api-2.16.1.aar"))
     implementation(files("../imageeditlibrary/libs/PhotoView-2.3.0.aar"))

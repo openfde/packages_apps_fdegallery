@@ -9,18 +9,8 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import com.fde.gallery3d.R
 import com.fde.gallery3d.ui.utils.DeviceUtils
-import com.google.android.exoplayer2.ExoPlayerFactory
-import com.google.android.exoplayer2.SimpleExoPlayer
-import com.google.android.exoplayer2.source.ExtractorMediaSource
-import com.google.android.exoplayer2.ui.PlayerView
-import com.google.android.exoplayer2.upstream.DataSpec
-import com.google.android.exoplayer2.upstream.RawResourceDataSource
 
 class SettingsFragment : Fragment() {
-
-    // This property is only valid between onCreateView and
-    // onDestroyView.
-    private var player: SimpleExoPlayer? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,

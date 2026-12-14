@@ -39,21 +39,23 @@ import com.fde.gallery3d.ui.dlna.VideoCastController;
 import com.fde.gallery3d.ui.utils.FileUtils;
 import com.fde.gallery3d.ui.utils.LogTools;
 import com.fde.gallery3d.ui.utils.StringUtils;
-import com.google.android.exoplayer2.ExoPlayerFactory;
-import com.google.android.exoplayer2.Player;
-import com.google.android.exoplayer2.SimpleExoPlayer;
-import com.google.android.exoplayer2.source.ExtractorMediaSource;
-import com.google.android.exoplayer2.source.MediaSource;
-import com.google.android.exoplayer2.source.hls.HlsMediaSource;
-import com.google.android.exoplayer2.ui.PlayerView;
-import com.google.android.exoplayer2.upstream.DataSource;
-import com.google.android.exoplayer2.upstream.DefaultDataSourceFactory;
-import com.google.android.exoplayer2.upstream.DefaultHttpDataSourceFactory;
-import com.google.android.exoplayer2.util.Util;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.Util;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.ui.PlayerView;
 
 import java.io.File;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class VideoPlayActivity extends BaseActivity {
 
@@ -64,7 +66,7 @@ public class VideoPlayActivity extends BaseActivity {
      */
     public static final String EXTRA_DLNA_RENDERER = "dlna_renderer";
 
-    private SimpleExoPlayer player;
+    private ExoPlayer player;
     private PlayerView playerView;
     private Multimedia videoData;
 
@@ -86,15 +88,28 @@ public class VideoPlayActivity extends BaseActivity {
     private volatile boolean lastCastPauseSent;
 
     // 本地播放器状态同步到电视 / DLNA 设备（播放、暂停、拖动）
-    private final Player.DefaultEventListener playerEventListener = new Player.DefaultEventListener() {
+    // Media3 把 ExoPlayer2 的 onPlayerStateChanged(playWhenReady, playbackState)
+    // 拆分成了 onPlaybackStateChanged / onPlayWhenReadyChanged 两个回调，
+    // 这里统一收口到 syncCastPlayPause() 用当前播放器状态做幂等同步。
+    private final Player.Listener playerEventListener = new Player.Listener() {
         @Override
-        public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
+        public void onPlaybackStateChanged(int playbackState) {
+            syncCastPlayPause();
+        }
+
+        @Override
+        public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+            syncCastPlayPause();
+        }
+
+        private void syncCastPlayPause() {
             updateCastPauseIcon();
             VideoCastController c = castController;
-            if (c == null || !c.isCasting() || playbackState != Player.STATE_READY) {
+            if (c == null || !c.isCasting() || player == null
+                    || player.getPlaybackState() != Player.STATE_READY) {
                 return;
             }
-            if (playWhenReady) {
+            if (player.getPlayWhenReady()) {
                 if (!lastCastPlaySent) {
                     c.play();
                     lastCastPlaySent = true;
@@ -109,8 +124,14 @@ public class VideoPlayActivity extends BaseActivity {
             }
         }
 
+        // Media3 移除了 onSeekProcessed，改为在位置跳变回调里通过
+        // DISCONTINUITY_REASON_SEEK 判断“一次 seek 已生效”。
         @Override
-        public void onSeekProcessed() {
+        public void onPositionDiscontinuity(Player.PositionInfo oldPosition,
+                                            Player.PositionInfo newPosition, int reason) {
+            if (reason != Player.DISCONTINUITY_REASON_SEEK) {
+                return;
+            }
             VideoCastController c = castController;
             if (c != null && c.isConnected() && player != null) {
                 c.seekTo(player.getCurrentPosition());
@@ -211,10 +232,10 @@ public class VideoPlayActivity extends BaseActivity {
             };
 
     // DLNA 接收端：把本地播放器的播放/暂停/进度/结束状态回告给渲染端管理器
-    private final Player.DefaultEventListener dmrEventListener =
-            new Player.DefaultEventListener() {
+    private final Player.Listener dmrEventListener =
+            new Player.Listener() {
                 @Override
-                public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
+                public void onPlaybackStateChanged(int playbackState) {
                     if (dmrManager == null) {
                         return;
                     }
@@ -224,11 +245,24 @@ public class VideoPlayActivity extends BaseActivity {
                     if (playbackState == Player.STATE_ENDED) {
                         dmrManager.reportEnded();
                     }
-                    dmrManager.reportPlayerState(playWhenReady);
+                    dmrManager.reportPlayerState(
+                            player != null && player.getPlayWhenReady());
                 }
 
                 @Override
-                public void onSeekProcessed() {
+                public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                    if (dmrManager != null) {
+                        dmrManager.reportPlayerState(playWhenReady);
+                    }
+                }
+
+                @Override
+                public void onPositionDiscontinuity(Player.PositionInfo oldPosition,
+                                                    Player.PositionInfo newPosition,
+                                                    int reason) {
+                    if (reason != Player.DISCONTINUITY_REASON_SEEK) {
+                        return;
+                    }
                     if (dmrManager != null && player != null) {
                         dmrManager.reportSeekPosition(player.getCurrentPosition());
                     }
@@ -413,7 +447,7 @@ public class VideoPlayActivity extends BaseActivity {
     }
 
     private void initializePlayer() {
-        player = ExoPlayerFactory.newSimpleInstance(context);
+        player = new ExoPlayer.Builder(context).build();
         player.addListener(playerEventListener);
         if (isDmrSession) {
             player.addListener(dmrEventListener);
@@ -429,7 +463,8 @@ public class VideoPlayActivity extends BaseActivity {
             MediaSource mediaSource = createMediaSource(videoUri);
 
             if (player != null) {
-                player.prepare(mediaSource);
+                player.setMediaSource(mediaSource);
+                player.prepare();
                 // DLNA 接收端：仅当控制器已下发 Play 才自动播放，否则保持暂停待命
                 boolean autoPlay = true;
                 if (isDmrSession && dmrManager != null) {
@@ -446,17 +481,20 @@ public class VideoPlayActivity extends BaseActivity {
 
     /**
      * 腾讯视频 / B 站等 App 通过 DLNA 投屏时推的多是 HLS（.m3u8）流，必须用
-     * {@link HlsMediaSource} 才能播放；本地/普通网络 MP4 仍走渐进的
-     * {@link ExtractorMediaSource}。
+     * {@code HlsMediaSource} 才能播放；本地/普通网络 MP4 仍走渐进的
+     * {@code ProgressiveMediaSource}（Media3 中 ExtractorMediaSource 的替代品）。
      */
     private MediaSource createMediaSource(Uri uri) {
         if (isHls(uri)) {
             return new HlsMediaSource.Factory(buildHttpDataSourceFactory(uri))
-                    .createMediaSource(uri);
+                    .createMediaSource(MediaItem.fromUri(uri));
         }
-        DataSource.Factory factory = new DefaultDataSourceFactory(
-                context, Util.getUserAgent(context, "Gallery3D"));
-        return new ExtractorMediaSource.Factory(factory).createMediaSource(uri);
+        DefaultHttpDataSource.Factory httpDataSourceFactory =
+                new DefaultHttpDataSource.Factory()
+                        .setUserAgent(Util.getUserAgent(context, "Gallery3D"));
+        DataSource.Factory factory = new DefaultDataSource.Factory(context, httpDataSourceFactory);
+        return new ProgressiveMediaSource.Factory(factory)
+                .createMediaSource(MediaItem.fromUri(uri));
     }
 
     /**
@@ -464,14 +502,16 @@ public class VideoPlayActivity extends BaseActivity {
      * 提升腾讯视频 / 爱奇艺等防盗链流拉取成功率。
      */
     private DataSource.Factory buildHttpDataSourceFactory(Uri uri) {
-        DefaultHttpDataSourceFactory factory = new DefaultHttpDataSourceFactory(
-                Util.getUserAgent(context, "Gallery3D"));
+        DefaultHttpDataSource.Factory factory = new DefaultHttpDataSource.Factory()
+                .setUserAgent(Util.getUserAgent(context, "Gallery3D"));
         if (uri != null && uri.isAbsolute() && uri.getHost() != null) {
             String origin = uri.getScheme() + "://" + uri.getHost();
             if (uri.getPort() >= 0) {
                 origin += ":" + uri.getPort();
             }
-            factory.setDefaultRequestProperty("Referer", origin);
+            Map<String, String> requestProperties = new HashMap<>();
+            requestProperties.put("Referer", origin);
+            factory.setDefaultRequestProperties(requestProperties);
         }
         return factory;
     }

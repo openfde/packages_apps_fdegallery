@@ -15,9 +15,64 @@ java_import {
 }
 
 
+// AndroidX Media3（ExoPlayer2 升级后的替代库）。
+// 依赖闭包：media3-exoplayer <- {media3-common, media3-container, media3-datasource,
+//   media3-decoder, media3-extractor, media3-database}
+//           media3-exoplayer-hls <- media3-exoplayer
+//           media3-ui <- media3-common
+// 公共/三方依赖（guava、concurrent-futures、annotation、exifinterface、recyclerview）
+// 由 Soong 模块直接提供，见 android_app.static_libs。
 android_library_import {
-    name: "gallery-lib-exoplayer",
-    aars: ["app/libs/exoplayer-r1.5.16.aar"],
+    name: "gallery-lib-media3-common",
+    aars: ["app/libs/media3-common-1.11.1.aar"],
+    sdk_version: "current",
+}
+
+android_library_import {
+    name: "gallery-lib-media3-container",
+    aars: ["app/libs/media3-container-1.11.1.aar"],
+    sdk_version: "current",
+}
+
+android_library_import {
+    name: "gallery-lib-media3-database",
+    aars: ["app/libs/media3-database-1.11.1.aar"],
+    sdk_version: "current",
+}
+
+android_library_import {
+    name: "gallery-lib-media3-datasource",
+    aars: ["app/libs/media3-datasource-1.11.1.aar"],
+    sdk_version: "current",
+}
+
+android_library_import {
+    name: "gallery-lib-media3-decoder",
+    aars: ["app/libs/media3-decoder-1.11.1.aar"],
+    sdk_version: "current",
+}
+
+android_library_import {
+    name: "gallery-lib-media3-extractor",
+    aars: ["app/libs/media3-extractor-1.11.1.aar"],
+    sdk_version: "current",
+}
+
+android_library_import {
+    name: "gallery-lib-media3-exoplayer",
+    aars: ["app/libs/media3-exoplayer-1.11.1.aar"],
+    sdk_version: "current",
+}
+
+android_library_import {
+    name: "gallery-lib-media3-exoplayer-hls",
+    aars: ["app/libs/media3-exoplayer-hls-1.11.1.aar"],
+    sdk_version: "current",
+}
+
+android_library_import {
+    name: "gallery-lib-media3-ui",
+    aars: ["app/libs/media3-ui-1.11.1.aar"],
     sdk_version: "current",
 }
 
@@ -30,24 +85,6 @@ android_library_import {
 android_library_import {
     name: "gallery-lib-tensorflow-lite-api",
     aars: ["app/libs/tensorflow-lite-api-2.16.1.aar"],
-    sdk_version: "current",
-}
-
-android_library_import {
-    name: "gallery-lib-exoplayer-v2-core",
-    aars: ["app/libs/exoplayer-core-2.10.1.aar"],
-    sdk_version: "current",
-}
-
-android_library_import {
-    name: "gallery-lib-exoplayer-v2-ui",
-    aars: ["app/libs/exoplayer-ui-2.10.1.aar"],
-    sdk_version: "current",
-}
-
-android_library_import {
-    name: "gallery-lib-exoplayer-v2-hls",
-    aars: ["app/libs/exoplayer-hls-2.10.1.aar"],
     sdk_version: "current",
 }
 
@@ -312,10 +349,19 @@ android_app {
         "androidx.navigation_navigation-fragment-ktx",
         "androidx.navigation_navigation-ui-ktx",
         "androidx.recyclerview_recyclerview",
-        "gallery-lib-exoplayer",
-        "gallery-lib-exoplayer-v2-core",
-        "gallery-lib-exoplayer-v2-ui",
-        "gallery-lib-exoplayer-v2-hls",
+        "gallery-lib-media3-common",
+        "gallery-lib-media3-container",
+        "gallery-lib-media3-database",
+        "gallery-lib-media3-datasource",
+        "gallery-lib-media3-decoder",
+        "gallery-lib-media3-extractor",
+        "gallery-lib-media3-exoplayer",
+        "gallery-lib-media3-exoplayer-hls",
+        "gallery-lib-media3-ui",
+        // Media3 的三方依赖：guava（media3-common 的 ListenableFuture 等）、
+        // concurrent-futures（media3-exoplayer-hls 的 HlsInterstitialsAdsLoader）
+        "guava",
+        "androidx.concurrent_concurrent-futures",
         "gallery-lib-tensorflow-lite",
         "gallery-lib-tensorflow-lite-api",
         "gallery-lib-glide",
