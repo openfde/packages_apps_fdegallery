@@ -313,7 +313,7 @@ final class DlnaRendererHttpServer {
                 + "<specVersion><major>1</major><minor>0</minor></specVersion>"
                 + "<device>"
                 + "<deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>"
-                + "<friendlyName>FdeGallery</friendlyName>"
+                + "<friendlyName>FdeGallery (" + esc(ip) + ")</friendlyName>"
                 + "<manufacturer>OpenFDE</manufacturer>"
                 + "<manufacturerURL>http://www.openfde.com/</manufacturerURL>"
                 + "<modelDescription>FdeGallery DLNA Media Renderer</modelDescription>"
