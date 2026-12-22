@@ -5,6 +5,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- 用于 UPnP/DLNA 组播发现与接收局域网内的 SSDP 响应 -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
@@ -43,8 +46,8 @@
             tools:targetApi="24">
 
             <layout
-                android:minWidth="1200dp"
-                android:minHeight="800dp"
+                android:minWidth="800dp"
+                android:minHeight="500dp"
                 android:defaultWidth="1200dp"
                 android:defaultHeight="800dp" />
 
@@ -65,8 +68,8 @@
             android:resizeableActivity="true"
             android:exported="true">
             <layout
-                android:minWidth="1200dp"
-                android:minHeight="800dp"
+                android:minWidth="800dp"
+                android:minHeight="500dp"
                 android:defaultWidth="1200dp"
                 android:defaultHeight="800dp" />
             <intent-filter>
@@ -94,8 +97,8 @@
             android:screenOrientation="portrait">
 
             <layout
-                android:minWidth="1000dp"
-                android:minHeight="750dp"
+                android:minWidth="800dp"
+                android:minHeight="450dp"
                 android:defaultWidth="1000dp"
                 android:defaultHeight="750dp" />
 
@@ -116,8 +119,8 @@
             android:screenOrientation="portrait">
 
             <layout
-                android:minWidth="1200dp"
-                android:minHeight="800dp"
+                android:minWidth="800dp"
+                android:minHeight="450dp"
                 android:defaultWidth="1200dp"
                 android:defaultHeight="800dp" />
 
@@ -170,6 +173,14 @@
                 <action android:name="android.app.appfunctions.AppFunctionService" />
             </intent-filter>
         </service>
+
+        <!--
+        DLNA 接收端：常驻后台，对外广播 FdeGallery 是一台 Media Renderer，
+        其它视频 App 可通过 DLNA 把视频投到本机并在新窗口播放。
+        -->
+        <service
+            android:name=".ui.dlna.DlnaRendererService"
+            android:exported="false" />
     </application>
 
 </manifest>
