@@ -513,18 +513,20 @@ public class VideoPlayActivity extends BaseActivity {
      * 提升腾讯视频 / 爱奇艺等防盗链流拉取成功率。
      */
     private DataSource.Factory buildHttpDataSourceFactory(Uri uri) {
-        DefaultHttpDataSource.Factory factory = new DefaultHttpDataSource.Factory()
+//        DefaultHttpDataSource.Factory factory = new DefaultHttpDataSource.Factory()
+//                .setUserAgent(Util.getUserAgent(context, "Gallery3D"));
+//        if (uri != null && uri.isAbsolute() && uri.getHost() != null) {
+//            String origin = uri.getScheme() + "://" + uri.getHost();
+//            if (uri.getPort() >= 0) {
+//                origin += ":" + uri.getPort();
+//            }
+//            Map<String, String> requestProperties = new HashMap<>();
+//            requestProperties.put("Referer", origin);
+//            factory.setDefaultRequestProperties(requestProperties);
+//        }
+//        return factory;
+        return new DefaultHttpDataSource.Factory()
                 .setUserAgent(Util.getUserAgent(context, "Gallery3D"));
-        if (uri != null && uri.isAbsolute() && uri.getHost() != null) {
-            String origin = uri.getScheme() + "://" + uri.getHost();
-            if (uri.getPort() >= 0) {
-                origin += ":" + uri.getPort();
-            }
-            Map<String, String> requestProperties = new HashMap<>();
-            requestProperties.put("Referer", origin);
-            factory.setDefaultRequestProperties(requestProperties);
-        }
-        return factory;
     }
 
     private static boolean isHls(Uri uri) {

@@ -287,7 +287,8 @@ public final class DlnaRendererManager {
             case "SetAVTransportURI":
                 main.post(() -> {
                     sessionId++;
-                    currentUri = clean(args.get("CurrentURI"));
+//                    currentUri = clean(args.get("CurrentURI"));
+                    currentUri = clean(unescapeXml(args.get("CurrentURI")));
                     currentMetadata = args.get("CurrentURIMetaData");
                     currentTitle = extractTitle(currentMetadata);
                     mediaPresent = currentUri != null && !currentUri.isEmpty();
