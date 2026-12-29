@@ -645,8 +645,8 @@ public class PicturePreviewFragment extends Fragment implements View.OnClickList
                 LogTools.d("multimedia getPath " + multimedia.getPath());
                 RequestOptions options = new RequestOptions()
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
-                        .override(StringUtils.ToInt(Utils.getSystemProperty("openfde.display_width")),
-                                StringUtils.ToInt(Utils.getSystemProperty("openfde.display_height")));
+                        .override(StringUtils.ToInt(Utils.getSystemProperty("vendor.sys.display_width")),
+                                StringUtils.ToInt(Utils.getSystemProperty("vendor.sys.display_height")));
 
                 Glide.with(context)
                         .load(multimedia.getPath())
